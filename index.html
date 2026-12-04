@@ -34,12 +34,14 @@
     display: flex; align-items: center; justify-content: center;
     padding: 1.5vmin 2vmin;
   }
-  body.glow #display { filter: drop-shadow(0 0 .35vmin var(--fore)) drop-shadow(0 0 1.6vmin var(--fore)); }
+  /* Glow goes on the lit segments only, so unlit "ghost" segments stay dark. */
+  body.glow.mode-txt #txt,
+  body.glow #seg .lit { filter: drop-shadow(0 0 .25vmin var(--fore)) drop-shadow(0 0 1vmin var(--fore)); }
   body.bar-hidden #display { bottom: 0; }
 
   #seg { width: 100%; height: 100%; display: none; }
   #seg .on  { fill: var(--fore); }
-  #seg .off { fill: var(--fore); opacity: .07; }
+  #seg .ghost { fill: var(--fore); opacity: var(--ghost, .025); }
   #seg text { fill: var(--fore); font: 70px "Segoe UI", sans-serif; }
   #txt {
     white-space: pre; line-height: 1; display: none;
@@ -128,6 +130,7 @@
       <tr><td>2</td><td>12 / 24-hour clock</td></tr>
       <tr><td>A</td><td>Auto day/night theme (black on white by day, red on black by night)</td></tr>
       <tr><td>G</td><td>LED glow on/off</td></tr>
+      <tr><td>O</td><td>Unlit segments: faint / dim / hidden (7-segment font)</td></tr>
       <tr><td>I</td><td>Info bar: auto-hide / always show</td></tr>
       <tr><td>L · Shift + L</td><td>Use my location for sunrise/sunset · back to the default location</td></tr>
       <tr><td>F · Double-click</td><td>Full screen (keeps the screen awake)</td></tr>
@@ -167,13 +170,16 @@ const FONTS = [
   { name: "Agency FB",      css: '"Agency FB", "Bahnschrift Condensed", "Arial Narrow", sans-serif' }
 ];
 
-const MIN_CONTRAST = 3.0;   // WCAG threshold for large text
+const MIN_CONTRAST = 3.0;
+
+// How visible the unlit "ghost" segments are on the 7-segment display.
+const GHOST = [["faint", .025], ["dim", .06], ["hidden", 0]];   // WCAG threshold for large text
 
 // ── State (persisted) ───────────────────────────────────────────────────────
 const state = Object.assign({
   showDate: true, showMs: false, hour12: false,
   foreIdx: 0, backIdx: 0, fontIdx: 0,
-  autoTheme: true, glow: true, barPinned: false,
+  autoTheme: true, glow: true, ghostIdx: 0, barPinned: false,
   lat: DEFAULT_LAT, lng: DEFAULT_LNG
 }, JSON.parse(localStorage.getItem("bigLedClock") || "{}"));
 const save = () => localStorage.setItem("bigLedClock", JSON.stringify(state));
@@ -339,12 +345,15 @@ const MAP = {
 };
 
 function renderSeg(text) {
-  let x = 0, out = "";
+  let x = 0, out = "", ghost = "";
   for (const ch0 of text) {
     const ch = ch0.toUpperCase();
     if (MAP[ch] !== undefined) {
       const lit = MAP[ch], all = ch === "M" ? "abcefm" : "abcdefg";
-      for (const s of all) out += `<polygon class="${lit.includes(s) ? "on" : "off"}" transform="translate(${x},0)" points="${SEGS[s]}"/>`;
+      for (const s of all) {
+        const p = `<polygon transform="translate(${x},0)" points="${SEGS[s]}"/>`;
+        lit.includes(s) ? out += p : ghost += p;
+      }
       x += W + GAP;
     } else if (ch === ":") {
       out += `<rect class="on" x="${x + 2}" y="${H * .28 - 6}" width="12" height="12" rx="2"/><rect class="on" x="${x + 2}" y="${H * .72 - 6}" width="12" height="12" rx="2"/>`;
@@ -364,7 +373,7 @@ function renderSeg(text) {
   }
   const pad = 4, shift = H * Math.tan(rad(SKEW));
   segEl.setAttribute("viewBox", `${-pad} ${-pad} ${x - GAP + shift + 2 * pad} ${H + 2 * pad}`);
-  segEl.innerHTML = `<g transform="translate(${shift},0) skewX(${-SKEW})">${out}</g>`;
+  segEl.innerHTML = `<g transform="translate(${shift},0) skewX(${-SKEW})"><g class="ghost">${ghost}</g><g class="lit on">${out}</g></g>`;
 }
 
 // =============================================================================
@@ -383,6 +392,8 @@ function renderTxt(text) {
   const ah = displayEl.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
   if (w > 0 && h > 0) txtEl.style.fontSize = Math.max(8, 100 * Math.min(aw / w, ah / h) * 0.97) + "px";
 }
+
+function applyGhost() { root.setProperty("--ghost", GHOST[state.ghostIdx % GHOST.length][1]); }
 
 function applyFont() {
   const f = FONTS[state.fontIdx];
@@ -471,6 +482,10 @@ const actions = {
     state.autoTheme ? applyAutoTheme() : applyManualColors();
     refresh(); toast("Auto day/night theme " + (state.autoTheme ? "on" : "off"));
   },
+  cycleGhost() {
+    state.ghostIdx = (state.ghostIdx + 1) % GHOST.length;
+    applyGhost(); save(); toast("Unlit segments: " + GHOST[state.ghostIdx][0]);
+  },
   toggleGlow() { state.glow = !state.glow; body.classList.toggle("glow", state.glow); save(); toast("Glow " + (state.glow ? "on" : "off")); },
   toggleBar()  { state.barPinned = !state.barPinned; save(); wake(); toast(state.barPinned ? "Info bar: always show" : "Info bar: auto-hide"); },
   locate() {
@@ -510,7 +525,7 @@ document.addEventListener("keydown", e => {
   const map = {
     " ": actions.toggleDate, d: actions.toggleDate, m: actions.toggleMs, t: actions.cycleFont,
     c: () => e.shiftKey ? cycleBack() : cycleFore(), b: cycleBack,
-    a: actions.toggleAuto, g: actions.toggleGlow, i: actions.toggleBar, "2": actions.toggle12,
+    a: actions.toggleAuto, g: actions.toggleGlow, i: actions.toggleBar, o: actions.cycleGhost, "2": actions.toggle12,
     l: () => e.shiftKey ? actions.resetLocation() : actions.locate(), f: actions.fullscreen
   };
   if (map[k]) { e.preventDefault(); map[k](); }
@@ -543,6 +558,7 @@ new ResizeObserver(() => { fitKey = ""; lastText = ""; }).observe(displayEl);
 buildFormatters();
 state.autoTheme ? applyAutoTheme() : applyManualColors();
 body.classList.toggle("glow", state.glow);
+applyGhost();
 applyFont();
 wake();
 document.fonts?.ready.then(() => { fitKey = ""; lastText = ""; });
