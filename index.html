@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mike Iem Big LED Clock</title>
+<!--
+  Big LED Clock — web edition of the VB.NET "Big LED Clock-8" (Iem Chassis).
+
+  Mouse (same bindings as the desktop app):
+    Left click            toggle Date+Time / Time-only
+    Ctrl + Left click     cycle font
+    Right click           cycle digit color     (turns auto theme off)
+    Shift + Right click   cycle background color (turns auto theme off)
+    Ctrl + Right click    toggle milliseconds
+    Double-click          full screen
+  Keyboard: press ? for the full list.
+-->
+<style>
+  :root { --fore: #ff0000; --back: #000000; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--back); color: var(--fore);
+    transition: background-color .4s, color .4s;
+    user-select: none; -webkit-user-select: none;
+    font-family: "Segoe UI", system-ui, sans-serif;
+  }
+  body.idle { cursor: none; }
+
+  /* ---- Clock face ---------------------------------------------------- */
+  #display {
+    position: fixed; inset: 0 0 34px 0;
+    display: flex; align-items: center; justify-content: center;
+    padding: 1.5vmin 2vmin;
+  }
+  body.glow #display { filter: drop-shadow(0 0 .35vmin var(--fore)) drop-shadow(0 0 1.6vmin var(--fore)); }
+  body.bar-hidden #display { bottom: 0; }
+
+  #seg { width: 100%; height: 100%; display: none; }
+  #seg .on  { fill: var(--fore); }
+  #seg .off { fill: var(--fore); opacity: .07; }
+  #seg text { fill: var(--fore); font: 70px "Segoe UI", sans-serif; }
+  #txt {
+    white-space: pre; line-height: 1; display: none;
+    font-variant-numeric: tabular-nums;
+  }
+  body.mode-seg #seg { display: block; }
+  body.mode-txt #txt { display: block; }
+
+  /* ---- Info bar (replaces the desktop title bar) --------------------- */
+  #bar {
+    position: fixed; left: 0; right: 0; bottom: 0; height: 34px;
+    display: flex; align-items: center; gap: 14px; padding: 0 14px;
+    font-size: 13px; color: var(--fore); opacity: .75;
+    border-top: 1px solid color-mix(in srgb, var(--fore) 25%, transparent);
+    transition: opacity .5s, transform .5s;
+    white-space: nowrap; overflow: hidden;
+  }
+  body.bar-hidden #bar { opacity: 0; transform: translateY(100%); pointer-events: none; }
+  #bar .sep { opacity: .4; }
+  #sunTrack {
+    position: relative; flex: 0 0 140px; height: 6px; border-radius: 3px;
+    background: color-mix(in srgb, var(--fore) 18%, transparent);
+  }
+  #sunFill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--fore); opacity: .6; }
+  #sunDot  { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--fore); box-shadow: 0 0 8px var(--fore); }
+  #bar button {
+    margin-left: auto; background: none; border: 1px solid currentColor; color: inherit;
+    border-radius: 4px; padding: 2px 8px; font: inherit; cursor: pointer; opacity: .8;
+  }
+
+  /* ---- Toast + help -------------------------------------------------- */
+  #toast {
+    position: fixed; top: 18px; left: 50%; transform: translate(-50%, -20px);
+    padding: 8px 16px; border-radius: 6px; font-size: 15px;
+    background: color-mix(in srgb, var(--back) 70%, #888 30%); color: var(--fore);
+    border: 1px solid color-mix(in srgb, var(--fore) 40%, transparent);
+    opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  #help {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.78); color: #eee; z-index: 10;
+  }
+  #help.show { display: flex; }
+  #help .card {
+    background: #161616; border: 1px solid #444; border-radius: 10px;
+    padding: 22px 28px; max-width: 640px; width: 92%; font-size: 14px; line-height: 1.5;
+  }
+  #help h2 { margin: 0 0 10px; font-size: 18px; color: #fff; }
+  #help table { border-collapse: collapse; width: 100%; }
+  #help td { padding: 3px 8px; vertical-align: top; }
+  #help td:first-child { white-space: nowrap; color: #ffcc33; font-family: Consolas, monospace; }
+  #help .note { margin-top: 12px; color: #aaa; font-size: 12.5px; }
+</style>
+</head>
+<body class="mode-seg glow">
+
+<div id="display">
+  <svg id="seg" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
+  <div id="txt"></div>
+</div>
+
+<div id="bar">
+  <span id="bTz"></span><span class="sep">|</span>
+  <span id="bDay"></span>
+  <div id="sunTrack" title="Sun progress"><div id="sunFill"></div><div id="sunDot"></div></div>
+  <span id="bSun"></span><span class="sep">|</span>
+  <span id="bLen"></span><span class="sep">|</span>
+  <span id="bLoc"></span><span class="sep">|</span>
+  <span id="bMode"></span>
+  <button id="helpBtn" title="Controls (?)">?</button>
+</div>
+
+<div id="toast"></div>
+
+<div id="help">
+  <div class="card">
+    <h2>Big LED Clock — controls</h2>
+    <table>
+      <tr><td>Left click · Space · D</td><td>Toggle Date + Time / Time only</td></tr>
+      <tr><td>Ctrl + Left click · T</td><td>Cycle font (built-in 7-segment + 6 system fonts)</td></tr>
+      <tr><td>Right click · C</td><td>Cycle digit color (turns auto theme off)</td></tr>
+      <tr><td>Shift + Right click · B</td><td>Cycle background color (turns auto theme off)</td></tr>
+      <tr><td>Ctrl + Right click · M</td><td>Toggle milliseconds</td></tr>
+      <tr><td>2</td><td>12 / 24-hour clock</td></tr>
+      <tr><td>A</td><td>Auto day/night theme (black on white by day, red on black by night)</td></tr>
+      <tr><td>G</td><td>LED glow on/off</td></tr>
+      <tr><td>I</td><td>Info bar: auto-hide / always show</td></tr>
+      <tr><td>L · Shift + L</td><td>Use my location for sunrise/sunset · back to the default location</td></tr>
+      <tr><td>F · Double-click</td><td>Full screen (keeps the screen awake)</td></tr>
+      <tr><td>? · H · Esc</td><td>Show / hide this help</td></tr>
+    </table>
+    <div class="note">Settings are remembered in this browser. Digit colors that would be hard to read on the
+      current background are skipped automatically.</div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+// ── Defaults (from the VB.NET app) ──────────────────────────────────────────
+const DEFAULT_LAT = 47.1916667;
+const DEFAULT_LNG = -122.11972222;
+
+// Suite-standard 8-color palettes (.NET named colors).
+const FORE = [
+  ["Red", "#FF0000"], ["Orange", "#FFA500"], ["Yellow", "#FFFF00"], ["Green", "#008000"],
+  ["Cyan", "#00FFFF"], ["Blue", "#0000FF"], ["Magenta", "#FF00FF"], ["White", "#FFFFFF"]
+];
+const BACK = [
+  ["Black", "#000000"], ["Red", "#FF0000"], ["Orange", "#FFA500"], ["Yellow", "#FFFF00"],
+  ["Green", "#008000"], ["Cyan", "#00FFFF"], ["Blue", "#0000FF"], ["Magenta", "#FF00FF"]
+];
+
+// Font cycle: the built-in SVG 7-segment renderer, then the suite's 6 fonts
+// (used if installed on this computer, with a sensible fallback).
+const FONTS = [
+  { name: "7-Segment LED", seg: true },
+  { name: "Digital-7 Mono", css: '"Digital-7 Mono", "Digital-7", Consolas, monospace' },
+  { name: "MS Sans Serif",  css: '"MS Sans Serif", "Microsoft Sans Serif", Arial, sans-serif' },
+  { name: "Segoe UI Light", css: '"Segoe UI Light", "Segoe UI", system-ui, sans-serif', weight: 300 },
+  { name: "OCR A",          css: '"OCR A Extended", "OCR A", "OCR A Std", monospace' },
+  { name: "Courier New",    css: '"Courier New", Courier, monospace' },
+  { name: "Agency FB",      css: '"Agency FB", "Bahnschrift Condensed", "Arial Narrow", sans-serif' }
+];
+
+const MIN_CONTRAST = 3.0;   // WCAG threshold for large text
+
+// ── State (persisted) ───────────────────────────────────────────────────────
+const state = Object.assign({
+  showDate: true, showMs: false, hour12: false,
+  foreIdx: 0, backIdx: 0, fontIdx: 0,
+  autoTheme: true, glow: true, barPinned: false,
+  lat: DEFAULT_LAT, lng: DEFAULT_LNG
+}, JSON.parse(localStorage.getItem("bigLedClock") || "{}"));
+const save = () => localStorage.setItem("bigLedClock", JSON.stringify(state));
+
+// ── Elements ────────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const body = document.body, segEl = $("seg"), txtEl = $("txt"), displayEl = $("display");
+const root = document.documentElement.style;
+
+// =============================================================================
+// Colors
+// =============================================================================
+function luminance(hex) {
+  const lin = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+  const n = parseInt(hex.slice(1), 16);
+  return 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+}
+function readable(fore, back) {
+  const a = luminance(fore), b = luminance(back);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= MIN_CONTRAST;
+}
+
+let curFore = FORE[state.foreIdx][1], curBack = BACK[state.backIdx][1];
+function setColors(fore, back) {
+  curFore = fore; curBack = back;
+  root.setProperty("--fore", fore);
+  root.setProperty("--back", back);
+}
+function applyManualColors() { setColors(FORE[state.foreIdx][1], BACK[state.backIdx][1]); }
+
+// Next digit color that is readable on the current background.
+function cycleFore() {
+  for (let i = 1; i <= FORE.length; i++) {
+    const c = (state.foreIdx + i) % FORE.length;
+    if (readable(FORE[c][1], curBack)) { state.foreIdx = c; break; }
+  }
+  state.autoTheme = false;
+  setColors(FORE[state.foreIdx][1], curBack);
+  toast("Color: " + FORE[state.foreIdx][0] + "  (auto theme off)");
+  save();
+}
+function cycleBack() {
+  state.backIdx = (state.backIdx + 1) % BACK.length;
+  state.autoTheme = false;
+  const back = BACK[state.backIdx][1];
+  if (!readable(FORE[state.foreIdx][1], back)) {
+    for (let i = 1; i <= FORE.length; i++) {
+      const c = (state.foreIdx + i) % FORE.length;
+      if (readable(FORE[c][1], back)) { state.foreIdx = c; break; }
+    }
+  }
+  setColors(FORE[state.foreIdx][1], back);
+  toast("Background: " + BACK[state.backIdx][0] + "  (auto theme off)");
+  save();
+}
+function applyAutoTheme() {
+  const isDay = sun.isDay(new Date());
+  const back = isDay ? "#FFFFFF" : "#000000";
+  const fore = isDay ? "#000000" : "#FF0000";
+  if (back !== curBack || fore !== curFore) setColors(fore, back);
+}
+
+// =============================================================================
+// Sun math (ported from the VB.NET app; NOAA algorithm)
+// =============================================================================
+const rad = d => Math.PI * d / 180, deg = r => 180 * r / Math.PI;
+function julianDay(y, m, d) {
+  if (m <= 2) { y -= 1; m += 12; }
+  const A = Math.floor(y / 100), B = 2 - A + Math.floor(A / 4);
+  return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + d + B - 1524.5;
+}
+const centuries = j => (j - 2451545.0) / 36525.0;
+function meanLong(t) { let L = 280.46646 + t * (36000.76983 + 0.0003032 * t); L %= 360; return L < 0 ? L + 360 : L; }
+const meanAnom = t => 357.52911 + t * (35999.05029 - 0.0001537 * t);
+const ecc = t => 0.016708634 - t * (0.000042037 + 0.0000001267 * t);
+function centre(t) {
+  const m = rad(meanAnom(t));
+  return Math.sin(m) * (1.914602 - t * (0.004817 + 0.000014 * t)) +
+         Math.sin(2 * m) * (0.019993 - 0.000101 * t) + Math.sin(3 * m) * 0.000289;
+}
+const appLong = t => meanLong(t) + centre(t) - 0.00569 - 0.00478 * Math.sin(rad(125.04 - 1934.136 * t));
+function obliq(t) {
+  const s = 21.448 - t * (46.815 + t * (0.00059 - t * 0.001813));
+  return 23 + (26 + s / 60) / 60 + 0.00256 * Math.cos(rad(125.04 - 1934.136 * t));
+}
+const decl = t => deg(Math.asin(Math.sin(rad(obliq(t))) * Math.sin(rad(appLong(t)))));
+function eqTime(t) {
+  const eps = obliq(t), L0 = rad(meanLong(t)), e = ecc(t), m = rad(meanAnom(t));
+  let y = Math.tan(rad(eps) / 2); y *= y;
+  const E = y * Math.sin(2 * L0) - 2 * e * Math.sin(m) + 4 * e * y * Math.sin(m) * Math.cos(2 * L0)
+          - 0.5 * y * y * Math.sin(4 * L0) - 1.25 * e * e * Math.sin(2 * m);
+  return deg(E) * 4;
+}
+function hourAngle(lat, dec) {
+  let a = Math.cos(rad(90.833)) / (Math.cos(rad(lat)) * Math.cos(rad(dec))) - Math.tan(rad(lat)) * Math.tan(rad(dec));
+  return Math.acos(Math.max(-1, Math.min(1, a)));   // clamp for polar day/night
+}
+function sunEventUtcMin(j, lat, lng, rising) {
+  const t = centuries(j), ha = hourAngle(lat, decl(t));
+  return 720 - 4 * (lng + deg(rising ? ha : -ha)) - eqTime(t);
+}
+function toLocal(minUtc, date) {
+  let m = minUtc - date.getTimezoneOffset();
+  m = ((m % 1440) + 1440) % 1440;
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  return new Date(d.getTime() + Math.floor(m * 60) * 1000);
+}
+
+const sun = {
+  key: "", rise: null, set: null,
+  update(now) {
+    const k = now.toDateString() + state.lat + "," + state.lng;
+    if (k === this.key) return;
+    this.key = k;
+    const j = julianDay(now.getFullYear(), now.getMonth() + 1, now.getDate());
+    this.rise = toLocal(sunEventUtcMin(j, state.lat, state.lng, true), now);
+    this.set  = toLocal(sunEventUtcMin(j, state.lat, state.lng, false), now);
+  },
+  isDay(now) { this.update(now); return now >= this.rise && now <= this.set; },
+  daylightMs() { let d = this.set - this.rise; return d < 0 ? d + 864e5 : d; }
+};
+
+// =============================================================================
+// Time text
+// =============================================================================
+let fmtDate, fmtTime;
+function buildFormatters() {
+  fmtDate = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "numeric", day: "numeric" });
+  const t = { hour: "numeric", minute: "2-digit", second: "2-digit", hour12: state.hour12 };
+  if (!state.showDate && !state.hour12) t.hourCycle = "h23", t.hour = "2-digit", delete t.hour12;
+  if (state.showDate) delete t.hour12;            // date mode: culture default, like the VB app
+  if (state.showMs) t.fractionalSecondDigits = 3;
+  fmtTime = new Intl.DateTimeFormat(undefined, t);
+}
+function clockText(now) {
+  const time = fmtTime.format(now).replace(/[  ]/g, " ");
+  return state.showDate ? fmtDate.format(now) + " " + time : time;
+}
+
+// =============================================================================
+// 7-segment SVG renderer
+// =============================================================================
+const W = 60, H = 100, T = 11, G = 1.6, GAP = 14, SKEW = 7;
+function hseg(x1, x2, y) {
+  const h = T / 2;
+  return `${x1},${y} ${x1 + h},${y - h} ${x2 - h},${y - h} ${x2},${y} ${x2 - h},${y + h} ${x1 + h},${y + h}`;
+}
+function vseg(x, y1, y2) {
+  const h = T / 2;
+  return `${x},${y1} ${x + h},${y1 + h} ${x + h},${y2 - h} ${x},${y2} ${x - h},${y2 - h} ${x - h},${y1 + h}`;
+}
+const L = T / 2, R = W - T / 2, M = H / 2, B = H - T / 2;
+const SEGS = {
+  a: hseg(L + G, R - G, L), g: hseg(L + G, R - G, M), d: hseg(L + G, R - G, B),
+  f: vseg(L, L + G, M - G), b: vseg(R, L + G, M - G),
+  e: vseg(L, M + G, B - G), c: vseg(R, M + G, B - G),
+  m: vseg(W / 2, L + G, M - G)                         // extra middle bar used by "M"
+};
+const MAP = {
+  "0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd",
+  "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg", "-": "g",
+  "A": "abcefg", "P": "abefg", "M": "abcefm"
+};
+
+function renderSeg(text) {
+  let x = 0, out = "";
+  for (const ch0 of text) {
+    const ch = ch0.toUpperCase();
+    if (MAP[ch] !== undefined) {
+      const lit = MAP[ch], all = ch === "M" ? "abcefm" : "abcdefg";
+      for (const s of all) out += `<polygon class="${lit.includes(s) ? "on" : "off"}" transform="translate(${x},0)" points="${SEGS[s]}"/>`;
+      x += W + GAP;
+    } else if (ch === ":") {
+      out += `<rect class="on" x="${x + 2}" y="${H * .28 - 6}" width="12" height="12" rx="2"/><rect class="on" x="${x + 2}" y="${H * .72 - 6}" width="12" height="12" rx="2"/>`;
+      x += 16 + GAP;
+    } else if (ch === "." || ch === ",") {
+      out += `<rect class="on" x="${x}" y="${H - 12}" width="12" height="12" rx="2"/>`;
+      x += 12 + GAP;
+    } else if (ch === "/") {
+      out += `<polygon class="on" points="${x + 30},0 ${x + 40},0 ${x + 10},${H} ${x},${H}"/>`;
+      x += 40 + GAP;
+    } else if (ch === " ") {
+      x += 26;
+    } else {
+      out += `<text x="${x + W / 2}" y="${H * .8}" text-anchor="middle">${ch0.replace(/[<&]/g, "")}</text>`;
+      x += W + GAP;
+    }
+  }
+  const pad = 4, shift = H * Math.tan(rad(SKEW));
+  segEl.setAttribute("viewBox", `${-pad} ${-pad} ${x - GAP + shift + 2 * pad} ${H + 2 * pad}`);
+  segEl.innerHTML = `<g transform="translate(${shift},0) skewX(${-SKEW})">${out}</g>`;
+}
+
+// =============================================================================
+// Text-font renderer (auto-fits the window, like AdjustWindowToText)
+// =============================================================================
+let fitKey = "";
+function renderTxt(text) {
+  txtEl.textContent = text;
+  const key = text.length + "|" + state.fontIdx + "|" + displayEl.clientWidth + "x" + displayEl.clientHeight;
+  if (key === fitKey) return;
+  fitKey = key;
+  txtEl.style.fontSize = "100px";
+  const w = txtEl.offsetWidth, h = txtEl.offsetHeight;
+  const cs = getComputedStyle(displayEl);
+  const aw = displayEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const ah = displayEl.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  if (w > 0 && h > 0) txtEl.style.fontSize = Math.max(8, 100 * Math.min(aw / w, ah / h) * 0.97) + "px";
+}
+
+function applyFont() {
+  const f = FONTS[state.fontIdx];
+  body.classList.toggle("mode-seg", !!f.seg);
+  body.classList.toggle("mode-txt", !f.seg);
+  if (!f.seg) { txtEl.style.fontFamily = f.css; txtEl.style.fontWeight = f.weight || 400; }
+  fitKey = ""; lastText = "";
+}
+
+// =============================================================================
+// Info bar
+// =============================================================================
+const hms = d => [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, "0")).join(":");
+function dur(ms) {
+  const s = Math.round(ms / 1000);
+  return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(n => String(n).padStart(2, "0")).join(":");
+}
+function tzLabel(now) {
+  const name = new Intl.DateTimeFormat(undefined, { timeZoneName: "long" })
+    .formatToParts(now).find(p => p.type === "timeZoneName")?.value || "";
+  const off = -now.getTimezoneOffset(), a = Math.abs(off);
+  return `${name} (UTC${off < 0 ? "−" : "+"}${String(Math.floor(a / 60)).padStart(2, "0")}:${String(a % 60).padStart(2, "0")})`;
+}
+
+let lastBarSec = -1;
+function updateBar(now) {
+  const sec = Math.floor(now / 1000);
+  if (sec === lastBarSec) return;
+  lastBarSec = sec;
+  sun.update(now);
+  const isDay = sun.isDay(now), dayLen = sun.daylightMs(), night = 864e5 - dayLen;
+  let p;
+  if (isDay) p = (now - sun.rise) / dayLen;
+  else if (now > sun.set) p = (now - sun.set) / night;
+  else p = 1 - (sun.rise - now) / night;
+  p = Math.max(0, Math.min(1, p));
+
+  $("bTz").textContent = tzLabel(now);
+  $("bDay").textContent = isDay ? "☀ DAY" : "☾ NIGHT";
+  $("sunFill").style.width = (p * 100) + "%";
+  $("sunDot").style.left = (p * 100) + "%";
+  $("sunTrack").title = isDay ? `Day ${Math.round(p * 100)}% done` : `Night ${Math.round(p * 100)}% done`;
+  $("bSun").textContent = `Sunrise ${hms(sun.rise)}  ·  Sunset ${hms(sun.set)}`;
+  $("bLen").textContent = `Daylight ${dur(dayLen)}`;
+  $("bLoc").textContent = `Lat ${state.lat.toFixed(4)}  Lng ${state.lng.toFixed(4)}`;
+  $("bMode").textContent = `MS ${state.showMs ? "On" : "Off"}  ·  ${state.autoTheme ? "Auto theme" : "Manual colors"}`;
+
+  document.title = `${hms(now)} | Mike Iem Big LED Clock | ${isDay ? "DAY" : "NIGHT"}`;
+  if (state.autoTheme) applyAutoTheme();
+}
+
+// =============================================================================
+// Main loop
+// =============================================================================
+let lastText = "";
+function tick() {
+  const now = new Date();
+  const text = clockText(now);
+  if (text !== lastText) {
+    lastText = text;
+    FONTS[state.fontIdx].seg ? renderSeg(text) : renderTxt(text);
+  }
+  updateBar(now);
+  requestAnimationFrame(tick);
+}
+
+// =============================================================================
+// Actions
+// =============================================================================
+let toastTimer;
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 1600);
+}
+function refresh() { buildFormatters(); lastText = ""; lastBarSec = -1; fitKey = ""; save(); }
+
+const actions = {
+  toggleDate() { state.showDate = !state.showDate; refresh(); toast(state.showDate ? "Date + Time" : "Time only"); },
+  toggleMs()   { state.showMs = !state.showMs; refresh(); toast("Milliseconds " + (state.showMs ? "on" : "off")); },
+  toggle12()   { state.hour12 = !state.hour12; refresh(); toast(state.hour12 ? "12-hour clock" : "24-hour clock"); },
+  cycleFont()  { state.fontIdx = (state.fontIdx + 1) % FONTS.length; applyFont(); save(); toast("Font: " + FONTS[state.fontIdx].name); },
+  toggleAuto() {
+    state.autoTheme = !state.autoTheme;
+    state.autoTheme ? applyAutoTheme() : applyManualColors();
+    refresh(); toast("Auto day/night theme " + (state.autoTheme ? "on" : "off"));
+  },
+  toggleGlow() { state.glow = !state.glow; body.classList.toggle("glow", state.glow); save(); toast("Glow " + (state.glow ? "on" : "off")); },
+  toggleBar()  { state.barPinned = !state.barPinned; save(); wake(); toast(state.barPinned ? "Info bar: always show" : "Info bar: auto-hide"); },
+  locate() {
+    if (!navigator.geolocation) return toast("Location not available in this browser");
+    toast("Finding your location…");
+    navigator.geolocation.getCurrentPosition(
+      p => { state.lat = p.coords.latitude; state.lng = p.coords.longitude; refresh(); toast("Sun times set for your location"); },
+      e => toast("Location unavailable: " + e.message),
+      { timeout: 15000 });
+  },
+  resetLocation() { state.lat = DEFAULT_LAT; state.lng = DEFAULT_LNG; refresh(); toast("Default location restored"); },
+  fullscreen() {
+    document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+  },
+  help(show) { $("help").classList.toggle("show", show ?? !$("help").classList.contains("show")); }
+};
+
+// ── Mouse: same bindings as the desktop app ─────────────────────────────────
+displayEl.addEventListener("mousedown", e => {
+  if (e.button === 0) e.ctrlKey ? actions.cycleFont() : actions.toggleDate();
+  else if (e.button === 2) e.shiftKey ? cycleBack() : e.ctrlKey ? actions.toggleMs() : cycleFore();
+});
+displayEl.addEventListener("dblclick", () => {
+  actions.fullscreen();
+  actions.toggleDate();   // undo the second click's toggle so double-click only changes full screen
+});
+document.addEventListener("contextmenu", e => e.preventDefault());
+$("helpBtn").addEventListener("click", () => actions.help(true));
+$("help").addEventListener("click", () => actions.help(false));
+
+// ── Keyboard ────────────────────────────────────────────────────────────────
+document.addEventListener("keydown", e => {
+  if (e.altKey || e.metaKey || (e.ctrlKey && e.key !== "Control")) return;
+  const k = e.key.toLowerCase();
+  if (k === "escape") return actions.help(false);
+  if (k === "?" || k === "h") return actions.help();
+  const map = {
+    " ": actions.toggleDate, d: actions.toggleDate, m: actions.toggleMs, t: actions.cycleFont,
+    c: () => e.shiftKey ? cycleBack() : cycleFore(), b: cycleBack,
+    a: actions.toggleAuto, g: actions.toggleGlow, i: actions.toggleBar, "2": actions.toggle12,
+    l: () => e.shiftKey ? actions.resetLocation() : actions.locate(), f: actions.fullscreen
+  };
+  if (map[k]) { e.preventDefault(); map[k](); }
+});
+
+// ── Idle: hide info bar + cursor after 3 s without mouse movement ───────────
+let idleTimer;
+function wake() {
+  body.classList.remove("idle", "bar-hidden");
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    body.classList.add("idle");
+    if (!state.barPinned) body.classList.add("bar-hidden");
+  }, 3000);
+}
+["mousemove", "mousedown", "touchstart"].forEach(ev => document.addEventListener(ev, wake, { passive: true }));
+
+// ── Full screen keeps the screen awake ──────────────────────────────────────
+let wakeLock = null;
+document.addEventListener("fullscreenchange", async () => {
+  try {
+    if (document.fullscreenElement && navigator.wakeLock) wakeLock = await navigator.wakeLock.request("screen");
+    else { await wakeLock?.release(); wakeLock = null; }
+  } catch { /* wake lock refused — not critical */ }
+});
+
+new ResizeObserver(() => { fitKey = ""; lastText = ""; }).observe(displayEl);
+
+// ── Start ───────────────────────────────────────────────────────────────────
+buildFormatters();
+state.autoTheme ? applyAutoTheme() : applyManualColors();
+body.classList.toggle("glow", state.glow);
+applyFont();
+wake();
+document.fonts?.ready.then(() => { fitKey = ""; lastText = ""; });
+requestAnimationFrame(tick);
+setTimeout(() => toast("Press ? for controls"), 600);
+</script>
+</body>
+</html>
