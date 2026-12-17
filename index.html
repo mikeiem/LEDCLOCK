@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
 <title>Mike Iem Big LED Clock</title>
 <!--
   Big LED Clock — web edition of the VB.NET "Big LED Clock-8" (Iem Chassis).
@@ -15,6 +16,7 @@
     Ctrl + Right click    toggle milliseconds
     Double-click          full screen
   Keyboard: press ? for the full list.
+  Touch screens: the menu button (top left) shows / hides the info and setting buttons.
 -->
 <style>
   :root { --fore: #ff0000; --back: #000000; }
@@ -25,18 +27,20 @@
     transition: background-color .4s, color .4s;
     user-select: none; -webkit-user-select: none;
     font-family: "Segoe UI", system-ui, sans-serif;
+    -webkit-text-size-adjust: 100%;
   }
   body.idle { cursor: none; }
 
   /* ---- Clock face ---------------------------------------------------- */
   #display {
-    position: fixed; inset: 0 0 34px 0;
+    position: fixed; inset: 0 0 var(--barH, 34px) 0;   /* --barH: measured height of the info bar */
     display: flex; align-items: center; justify-content: center;
     padding: 1.5vmin 2vmin;
+    touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none;
   }
   /* Glow goes on the lit segments only, so unlit "ghost" segments stay dark. */
   body.glow.mode-txt #txt,
-  body.glow #seg .lit { filter: drop-shadow(0 0 .25vmin var(--fore)) drop-shadow(0 0 1vmin var(--fore)); }
+  body.glow #seg .lit { filter: drop-shadow(0 0 .2vmin color-mix(in srgb, var(--fore) 60%, transparent)); }
   body.bar-hidden #display { bottom: 0; }
 
   #seg { width: 100%; height: 100%; display: none; }
@@ -44,7 +48,7 @@
   #seg .ghost { fill: var(--fore); opacity: var(--ghost, .025); }
   #seg text { fill: var(--fore); font: 70px "Segoe UI", sans-serif; }
   #txt {
-    white-space: pre; line-height: 1; display: none;
+    white-space: pre; line-height: 1; display: none; text-align: center;
     font-variant-numeric: tabular-nums;
   }
   body.mode-seg #seg { display: block; }
@@ -52,12 +56,12 @@
 
   /* ---- Info bar (replaces the desktop title bar) --------------------- */
   #bar {
-    position: fixed; left: 0; right: 0; bottom: 0; height: 34px;
-    display: flex; align-items: center; gap: 14px; padding: 0 14px;
+    position: fixed; left: 0; right: 0; bottom: 0; min-height: 34px;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; padding: 5px 14px;
     font-size: 13px; color: var(--fore); opacity: .75;
     border-top: 1px solid color-mix(in srgb, var(--fore) 25%, transparent);
     transition: opacity .5s, transform .5s;
-    white-space: nowrap; overflow: hidden;
+    white-space: nowrap;
   }
   body.bar-hidden #bar { opacity: 0; transform: translateY(100%); pointer-events: none; }
   #bar .sep { opacity: .4; }
@@ -72,9 +76,50 @@
     border-radius: 4px; padding: 2px 8px; font: inherit; cursor: pointer; opacity: .8;
   }
 
+  /* Too narrow for one line: wrap and centre instead of running off the edge. */
+  @media (max-width: 1250px) {
+    #bar { justify-content: center; }
+    #bar .sep { display: none; }
+    #bar #helpBtn { margin-left: 0; }
+  }
+
+  /* ---- Touch screens: menu button + setting buttons (dark, readable on any background) ---- */
+  #menuBtn, #helpBtn2 {
+    display: none; position: fixed; z-index: 6; cursor: pointer;
+    top: calc(6px + env(safe-area-inset-top));
+    width: 44px; height: 44px; border-radius: 50%; border: 1px solid #666; background: #111; color: #eee;
+    font: 20px/1 "Segoe UI", system-ui, sans-serif; padding: 0; touch-action: manipulation;
+  }
+  #menuBtn  { left: calc(8px + env(safe-area-inset-left)); }
+  #helpBtn2 { right: calc(8px + env(safe-area-inset-right)); font-weight: 700; font-size: 18px; }
+  #touchBar { display: none; }
+  body.touch #menuBtn, body.touch:not(.bar-hidden) #helpBtn2 { display: block; }
+  body.touch #bar #helpBtn { display: none; }
+  body.touch #bar {
+    opacity: 1; border-top: 0; transition: none;
+    padding: 4px calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
+  }
+  body.touch.bar-hidden #bar { opacity: 0; }
+  body.touch #touchBar { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; flex: 0 0 100%; margin-top: 8px; }
+  #bar #touchBar button {
+    margin: 0; min-height: 44px; padding: 8px 12px; font-size: 16px; opacity: 1;
+    background: #222; color: #fff; border: 1px solid #666; border-radius: 8px; touch-action: manipulation;
+  }
+  #bar #touchBar button:active, #menuBtn:active, #helpBtn2:active { background: #444; }
+  #bar #touchBar button[aria-pressed="true"] { background: #f2f2f2; color: #000; border-color: #777; }
+  /* Keep the digits clear of the corner buttons and the notch. */
+  body.touch #display {
+    padding: calc(54px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 4px calc(8px + env(safe-area-inset-left));
+  }
+  @media (max-height: 500px) {                      /* phone held sideways */
+    #bar #touchBar button { min-height: 38px; padding: 5px 10px; font-size: 14px; }
+    body.touch #touchBar { margin-top: 4px; gap: 6px; }
+    body.touch #display { padding-top: calc(8px + env(safe-area-inset-top)); padding-left: calc(58px + env(safe-area-inset-left)); padding-right: calc(58px + env(safe-area-inset-right)); }
+  }
+
   /* ---- Toast + help -------------------------------------------------- */
   #toast {
-    position: fixed; top: 18px; left: 50%; transform: translate(-50%, -20px);
+    position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 50%; z-index: 7; width: max-content; max-width: calc(100vw - 124px); text-align: center; transform: translate(-50%, -20px);
     padding: 8px 16px; border-radius: 6px; font-size: 15px;
     background: color-mix(in srgb, var(--back) 70%, #888 30%); color: var(--fore);
     border: 1px solid color-mix(in srgb, var(--fore) 40%, transparent);
@@ -83,22 +128,31 @@
   #toast.show { opacity: 1; transform: translate(-50%, 0); }
 
   #help {
-    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    position: fixed; inset: 0; display: none; justify-content: center; overflow-y: auto;
+    padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));
     background: rgba(0,0,0,.78); color: #eee; z-index: 10;
+    overscroll-behavior: contain;
   }
   #help.show { display: flex; }
   #help .card {
     background: #161616; border: 1px solid #444; border-radius: 10px;
-    padding: 22px 28px; max-width: 640px; width: 92%; font-size: 14px; line-height: 1.5;
+    margin: auto; padding: 22px 28px; max-width: 640px; width: 100%; font-size: 14px; line-height: 1.5;
   }
   #help h2 { margin: 0 0 10px; font-size: 18px; color: #fff; }
   #help table { border-collapse: collapse; width: 100%; }
   #help td { padding: 3px 8px; vertical-align: top; }
   #help td:first-child { white-space: nowrap; color: #ffcc33; font-family: Consolas, monospace; }
+  #help h3 { margin: 14px 0 4px; font-size: 15px; color: #fff; }
   #help .note { margin-top: 12px; color: #aaa; font-size: 12.5px; }
+  #help .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  #closeHelp { background: #222; color: #fff; border: 1px solid #666; border-radius: 6px; padding: 8px 14px; font: inherit; cursor: pointer; }
+  @media (max-width: 560px) {
+    #help .card { padding: 16px 14px; }
+    #help td:first-child { white-space: normal; width: 42%; }
+  }
 </style>
 </head>
-<body class="mode-seg glow">
+<body class="mode-seg">
 
 <div id="display">
   <svg id="seg" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
@@ -114,13 +168,38 @@
   <span id="bLoc"></span><span class="sep">|</span>
   <span id="bMode"></span>
   <button id="helpBtn" title="Controls (?)">?</button>
+  <div id="touchBar" role="group" aria-label="Settings">
+    <button type="button" data-act="cycleFore">Color</button>
+    <button type="button" data-act="cycleBack">Background</button>
+    <button type="button" data-act="cycleFont">Font</button>
+    <button type="button" data-act="toggleAuto" data-state="autoTheme">Auto day/night</button>
+    <button type="button" data-act="toggleDate" data-state="showDate">Date</button>
+    <button type="button" data-act="toggle12">12/24 hour</button>
+    <button type="button" data-act="toggleMs" data-state="showMs">Milliseconds</button>
+    <button type="button" data-act="toggleGlow" data-state="glow">Glow</button>
+    <button type="button" data-act="cycleGhost">Unlit segments</button>
+    <button type="button" data-act="locate">My location</button>
+    <button type="button" data-act="fullscreen" id="fullBtn">Full screen</button>
+  </div>
 </div>
+
+<button id="menuBtn" type="button" aria-label="Show or hide the settings" aria-controls="bar">&#9776;&#xFE0E;</button>
+<button id="helpBtn2" type="button" aria-label="Help">?</button>
 
 <div id="toast"></div>
 
 <div id="help">
   <div class="card">
-    <h2>Big LED Clock — controls</h2>
+    <div class="top"><h2>Big LED Clock — controls</h2><button id="closeHelp" type="button">Close</button></div>
+    <h3>Touch</h3>
+    <table>
+      <tr><td>☰ (top left)</td><td>Show / hide the settings and sun info. Hide them for a clean clock face</td></tr>
+      <tr><td>Buttons at the bottom</td><td>Color, background, font and the rest. A white button is switched on</td></tr>
+      <tr><td>Tap the clock</td><td>Toggle Date + Time / Time only</td></tr>
+      <tr><td>Press and hold</td><td>Cycle digit color (turns auto theme off)</td></tr>
+      <tr><td>Turn the phone sideways</td><td>Date and time on one line</td></tr>
+    </table>
+    <h3>Mouse and keyboard</h3>
     <table>
       <tr><td>Left click · Space · D</td><td>Toggle Date + Time / Time only</td></tr>
       <tr><td>Ctrl + Left click · T</td><td>Cycle font (built-in 7-segment + 6 system fonts)</td></tr>
@@ -129,7 +208,7 @@
       <tr><td>Ctrl + Right click · M</td><td>Toggle milliseconds</td></tr>
       <tr><td>2</td><td>12 / 24-hour clock</td></tr>
       <tr><td>A</td><td>Auto day/night theme (black on white by day, red on black by night)</td></tr>
-      <tr><td>G</td><td>LED glow on/off</td></tr>
+      <tr><td>G</td><td>Soft LED glow on/off (off by default)</td></tr>
       <tr><td>O</td><td>Unlit segments: faint / dim / hidden (7-segment font)</td></tr>
       <tr><td>I</td><td>Info bar: auto-hide / always show</td></tr>
       <tr><td>L · Shift + L</td><td>Use my location for sunrise/sunset · back to the default location</td></tr>
@@ -179,7 +258,7 @@ const GHOST = [["faint", .025], ["dim", .06], ["hidden", 0]];   // WCAG threshol
 const state = Object.assign({
   showDate: true, showMs: false, hour12: false,
   foreIdx: 0, backIdx: 0, fontIdx: 0,
-  autoTheme: true, glow: true, ghostIdx: 0, barPinned: false,
+  autoTheme: true, glow: false, ghostIdx: 0, barPinned: false, touchPanel: true,
   lat: DEFAULT_LAT, lng: DEFAULT_LNG
 }, JSON.parse(localStorage.getItem("bigLedClock") || "{}"));
 const save = () => localStorage.setItem("bigLedClock", JSON.stringify(state));
@@ -207,6 +286,7 @@ function setColors(fore, back) {
   curFore = fore; curBack = back;
   root.setProperty("--fore", fore);
   root.setProperty("--back", back);
+  document.querySelector('meta[name="theme-color"]').content = back;   // colours the phone's browser bars
 }
 function applyManualColors() { setColors(FORE[state.foreIdx][1], BACK[state.backIdx][1]); }
 
@@ -219,7 +299,7 @@ function cycleFore() {
   state.autoTheme = false;
   setColors(FORE[state.foreIdx][1], curBack);
   toast("Color: " + FORE[state.foreIdx][0] + "  (auto theme off)");
-  save();
+  save(); lastBarSec = -1;
 }
 function cycleBack() {
   state.backIdx = (state.backIdx + 1) % BACK.length;
@@ -233,7 +313,7 @@ function cycleBack() {
   }
   setColors(FORE[state.foreIdx][1], back);
   toast("Background: " + BACK[state.backIdx][0] + "  (auto theme off)");
-  save();
+  save(); lastBarSec = -1;
 }
 function applyAutoTheme() {
   const isDay = sun.isDay(new Date());
@@ -309,14 +389,21 @@ let fmtDate, fmtTime;
 function buildFormatters() {
   fmtDate = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "numeric", day: "numeric" });
   const t = { hour: "numeric", minute: "2-digit", second: "2-digit", hour12: state.hour12 };
-  if (!state.showDate && !state.hour12) t.hourCycle = "h23", t.hour = "2-digit", delete t.hour12;
-  if (state.showDate) delete t.hour12;            // date mode: culture default, like the VB app
+  // Date mode follows the culture default, like the VB app, until 12/24 has been chosen.
+  if (state.showDate && !state.hourChosen) delete t.hour12;
+  else if (!state.hour12) t.hourCycle = "h23", t.hour = "2-digit", delete t.hour12;
   if (state.showMs) t.fractionalSecondDigits = 3;
   fmtTime = new Intl.DateTimeFormat(undefined, t);
 }
 function clockText(now) {
   const time = fmtTime.format(now).replace(/[  ]/g, " ");
-  return state.showDate ? fmtDate.format(now) + " " + time : time;
+  return state.showDate ? fmtDate.format(now) + (stacked ? "\n" : " ") + time : time;
+}
+// Phone held upright: date above time, so the digits can be about twice as big.
+let stacked = false;
+function updateLayout() {
+  stacked = isTouch() && innerHeight > innerWidth;
+  fitKey = ""; lastText = "";
 }
 
 // =============================================================================
@@ -345,6 +432,14 @@ const MAP = {
 };
 
 function renderSeg(text) {
+  const lines = text.split("\n").map(segLine), LEAD = H + 45;
+  const pad = 4, shift = H * Math.tan(rad(SKEW));
+  const wide = Math.max(...lines.map(l => l.width)), tall = H + (lines.length - 1) * LEAD;
+  segEl.setAttribute("viewBox", `${-pad} ${-pad} ${wide + shift + 2 * pad} ${tall + 2 * pad}`);
+  segEl.innerHTML = lines.map((l, i) =>
+    `<g transform="translate(${shift + (wide - l.width) / 2},${i * LEAD}) skewX(${-SKEW})"><g class="ghost">${l.ghost}</g><g class="lit on">${l.out}</g></g>`).join("");
+}
+function segLine(text) {
   let x = 0, out = "", ghost = "";
   for (const ch0 of text) {
     const ch = ch0.toUpperCase();
@@ -371,9 +466,7 @@ function renderSeg(text) {
       x += W + GAP;
     }
   }
-  const pad = 4, shift = H * Math.tan(rad(SKEW));
-  segEl.setAttribute("viewBox", `${-pad} ${-pad} ${x - GAP + shift + 2 * pad} ${H + 2 * pad}`);
-  segEl.innerHTML = `<g transform="translate(${shift},0) skewX(${-SKEW})"><g class="ghost">${ghost}</g><g class="lit on">${out}</g></g>`;
+  return { out, ghost, width: x - GAP };
 }
 
 // =============================================================================
@@ -440,6 +533,8 @@ function updateBar(now) {
   $("bLen").textContent = `Daylight ${dur(dayLen)}`;
   $("bLoc").textContent = `Lat ${state.lat.toFixed(4)}  Lng ${state.lng.toFixed(4)}`;
   $("bMode").textContent = `MS ${state.showMs ? "On" : "Off"}  ·  ${state.autoTheme ? "Auto theme" : "Manual colors"}`;
+  for (const b of $("touchBar").children)           // light up the settings that are on
+    if (b.dataset.state) b.setAttribute("aria-pressed", String(!!state[b.dataset.state]));
 
   document.title = `${hms(now)} | Mike Iem Big LED Clock | ${isDay ? "DAY" : "NIGHT"}`;
   if (state.autoTheme) applyAutoTheme();
@@ -448,6 +543,8 @@ function updateBar(now) {
 // =============================================================================
 // Main loop
 // =============================================================================
+function isTouch() { return body.classList.contains("touch"); }
+function setTouch() { body.classList.add("touch"); updateLayout(); lastBarSec = -1; wake(); }
 let lastText = "";
 function tick() {
   const now = new Date();
@@ -472,10 +569,14 @@ function toast(msg) {
 }
 function refresh() { buildFormatters(); lastText = ""; lastBarSec = -1; fitKey = ""; save(); }
 
+const canFullscreen = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);   // older iPhones: no
+$("fullBtn").style.display = canFullscreen ? "" : "none";
+
 const actions = {
+  cycleFore, cycleBack,
   toggleDate() { state.showDate = !state.showDate; refresh(); toast(state.showDate ? "Date + Time" : "Time only"); },
   toggleMs()   { state.showMs = !state.showMs; refresh(); toast("Milliseconds " + (state.showMs ? "on" : "off")); },
-  toggle12()   { state.hour12 = !state.hour12; refresh(); toast(state.hour12 ? "12-hour clock" : "24-hour clock"); },
+  toggle12()   { state.hour12 = !fmtTime.resolvedOptions().hour12; state.hourChosen = true; refresh(); toast(state.hour12 ? "12-hour clock" : "24-hour clock"); },
   cycleFont()  { state.fontIdx = (state.fontIdx + 1) % FONTS.length; applyFont(); save(); toast("Font: " + FONTS[state.fontIdx].name); },
   toggleAuto() {
     state.autoTheme = !state.autoTheme;
@@ -486,7 +587,7 @@ const actions = {
     state.ghostIdx = (state.ghostIdx + 1) % GHOST.length;
     applyGhost(); save(); toast("Unlit segments: " + GHOST[state.ghostIdx][0]);
   },
-  toggleGlow() { state.glow = !state.glow; body.classList.toggle("glow", state.glow); save(); toast("Glow " + (state.glow ? "on" : "off")); },
+  toggleGlow() { state.glow = !state.glow; body.classList.toggle("glow", state.glow); save(); lastBarSec = -1; toast("Glow " + (state.glow ? "on" : "off")); },
   toggleBar()  { state.barPinned = !state.barPinned; save(); wake(); toast(state.barPinned ? "Info bar: always show" : "Info bar: auto-hide"); },
   locate() {
     if (!navigator.geolocation) return toast("Location not available in this browser");
@@ -498,23 +599,66 @@ const actions = {
   },
   resetLocation() { state.lat = DEFAULT_LAT; state.lng = DEFAULT_LNG; refresh(); toast("Default location restored"); },
   fullscreen() {
-    document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+    const d = document, r = d.documentElement;
+    if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+    else canFullscreen ? (r.requestFullscreen || r.webkitRequestFullscreen).call(r) : toast("This browser has no full screen");
   },
   help(show) { $("help").classList.toggle("show", show ?? !$("help").classList.contains("show")); }
 };
 
 // ── Mouse: same bindings as the desktop app ─────────────────────────────────
+let lastTouch = 0;
+const recentTouch = () => Date.now() - lastTouch < 800;   // the browser replays taps as mouse events: skip those
 displayEl.addEventListener("mousedown", e => {
+  if (recentTouch()) return;
   if (e.button === 0) e.ctrlKey ? actions.cycleFont() : actions.toggleDate();
   else if (e.button === 2) e.shiftKey ? cycleBack() : e.ctrlKey ? actions.toggleMs() : cycleFore();
 });
 displayEl.addEventListener("dblclick", () => {
+  if (recentTouch()) return;
   actions.fullscreen();
   actions.toggleDate();   // undo the second click's toggle so double-click only changes full screen
 });
 document.addEventListener("contextmenu", e => e.preventDefault());
 $("helpBtn").addEventListener("click", () => actions.help(true));
-$("help").addEventListener("click", () => actions.help(false));
+$("helpBtn2").addEventListener("click", () => actions.help(true));
+$("help").addEventListener("click", e => {          // Close button, or anywhere outside the card
+  if (e.target === $("help") || e.target === $("closeHelp") || !isTouch()) actions.help(false);
+});
+
+// ── Touch: tap = date on/off, press and hold = digit color, ☰ = settings ────
+let pressTimer = 0, pressing = false, downX = 0, downY = 0;
+const cancelPress = () => { clearTimeout(pressTimer); pressing = false; };
+displayEl.addEventListener("pointerdown", e => {
+  if (e.pointerType === "mouse") return;
+  lastTouch = Date.now();
+  if (!e.isPrimary) return cancelPress();             // second finger: a pinch, not a tap
+  pressing = true; downX = e.clientX; downY = e.clientY;
+  clearTimeout(pressTimer);
+  pressTimer = setTimeout(() => { pressing = false; cycleFore(); }, 600);
+});
+displayEl.addEventListener("pointermove", e => {
+  if (pressing && Math.hypot(e.clientX - downX, e.clientY - downY) > 12) cancelPress();
+});
+displayEl.addEventListener("pointercancel", cancelPress);
+displayEl.addEventListener("pointerup", e => {
+  if (e.pointerType === "mouse") return;
+  lastTouch = Date.now();
+  if (pressing) actions.toggleDate();
+  cancelPress();
+});
+$("touchBar").addEventListener("click", e => {
+  const b = e.target.closest("[data-act]");
+  if (b) { actions[b.dataset.act](); b.blur(); }
+});
+$("menuBtn").addEventListener("click", () => {
+  state.touchPanel = !state.touchPanel;
+  save(); wake(); $("menuBtn").blur();
+});
+// A finger on a screen that also has a mouse (touch laptop) switches the touch controls on.
+document.addEventListener("pointerdown", e => {
+  if (e.pointerType === "touch" && !isTouch()) setTouch();
+}, { capture: true, passive: true });
 
 // ── Keyboard ────────────────────────────────────────────────────────────────
 document.addEventListener("keydown", e => {
@@ -532,8 +676,16 @@ document.addEventListener("keydown", e => {
 });
 
 // ── Idle: hide info bar + cursor after 3 s without mouse movement ───────────
+//    (touch screens: the ☰ button decides instead)
 let idleTimer;
 function wake() {
+  if (isTouch()) {
+    clearTimeout(idleTimer);
+    body.classList.remove("idle");
+    body.classList.toggle("bar-hidden", !state.touchPanel);
+    $("menuBtn").setAttribute("aria-expanded", String(state.touchPanel));
+    return;
+  }
   body.classList.remove("idle", "bar-hidden");
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
@@ -552,7 +704,8 @@ document.addEventListener("fullscreenchange", async () => {
   } catch { /* wake lock refused — not critical */ }
 });
 
-new ResizeObserver(() => { fitKey = ""; lastText = ""; }).observe(displayEl);
+new ResizeObserver(updateLayout).observe(displayEl);
+new ResizeObserver(() => root.setProperty("--barH", $("bar").offsetHeight + "px")).observe($("bar"));
 
 // ── Start ───────────────────────────────────────────────────────────────────
 buildFormatters();
@@ -560,10 +713,11 @@ state.autoTheme ? applyAutoTheme() : applyManualColors();
 body.classList.toggle("glow", state.glow);
 applyGhost();
 applyFont();
+if (matchMedia("(pointer: coarse)").matches) setTouch();      // phones and tablets
 wake();
 document.fonts?.ready.then(() => { fitKey = ""; lastText = ""; });
 requestAnimationFrame(tick);
-setTimeout(() => toast("Press ? for controls"), 600);
+if (!isTouch()) setTimeout(() => toast("Press ? for controls"), 600);
 </script>
 </body>
 </html>
