@@ -525,7 +525,7 @@ function updateBar(now) {
   $("bSun").textContent = `Sunrise ${hms(sun.rise)}  ·  Sunset ${hms(sun.set)}`;
   $("bLen").textContent = `Daylight ${dur(dayLen)}`;
   $("bLoc").textContent = `Lat ${state.lat.toFixed(4)}  Lng ${state.lng.toFixed(4)}`;
-  $("bMode").textContent = `Hundredths ${state.showMs ? "On" : "Off"}  ·  ${state.autoTheme ? "Auto theme" : "Manual colors"}`;
+  $("bMode").textContent = state.autoTheme ? "Auto theme" : "Manual colors";
   for (const b of $("touchBar").children)           // light up the settings that are on
     if (b.dataset.state) b.setAttribute("aria-pressed", String(!!state[b.dataset.state]));
 
