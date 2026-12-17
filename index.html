@@ -67,12 +67,6 @@
   }
   body.bar-hidden #bar { opacity: 0; transform: translateY(100%); pointer-events: none; }
   #bar .sep { opacity: .4; }
-  #sunTrack {
-    position: relative; flex: 0 0 140px; height: 6px; border-radius: 3px;
-    background: color-mix(in srgb, var(--fore) 18%, transparent);
-  }
-  #sunFill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--fore); opacity: .6; }
-  #sunDot  { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--fore); box-shadow: 0 0 8px var(--fore); }
   #bar button {
     margin-left: auto; background: none; border: 1px solid currentColor; color: inherit;
     border-radius: 4px; padding: 2px 8px; font: inherit; cursor: pointer; opacity: .8;
@@ -163,8 +157,7 @@
 
 <div id="bar">
   <span id="bTz"></span><span class="sep">|</span>
-  <span id="bDay"></span>
-  <div id="sunTrack" title="Sun progress"><div id="sunFill"></div><div id="sunDot"></div></div>
+  <span id="bDay"></span><span class="sep">|</span>
   <span id="bSun"></span><span class="sep">|</span>
   <span id="bLen"></span><span class="sep">|</span>
   <span id="bLoc"></span><span class="sep">|</span>
@@ -525,18 +518,10 @@ function updateBar(now) {
   if (sec === lastBarSec) return;
   lastBarSec = sec;
   sun.update(now);
-  const isDay = sun.isDay(now), dayLen = sun.daylightMs(), night = 864e5 - dayLen;
-  let p;
-  if (isDay) p = (now - sun.rise) / dayLen;
-  else if (now > sun.set) p = (now - sun.set) / night;
-  else p = 1 - (sun.rise - now) / night;
-  p = Math.max(0, Math.min(1, p));
+  const isDay = sun.isDay(now), dayLen = sun.daylightMs();
 
   $("bTz").textContent = tzLabel(now);
   $("bDay").textContent = isDay ? "☀ DAY" : "☾ NIGHT";
-  $("sunFill").style.width = (p * 100) + "%";
-  $("sunDot").style.left = (p * 100) + "%";
-  $("sunTrack").title = isDay ? `Day ${Math.round(p * 100)}% done` : `Night ${Math.round(p * 100)}% done`;
   $("bSun").textContent = `Sunrise ${hms(sun.rise)}  ·  Sunset ${hms(sun.set)}`;
   $("bLen").textContent = `Daylight ${dur(dayLen)}`;
   $("bLoc").textContent = `Lat ${state.lat.toFixed(4)}  Lng ${state.lng.toFixed(4)}`;
