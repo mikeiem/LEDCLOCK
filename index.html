@@ -38,9 +38,11 @@
     padding: 1.5vmin 2vmin;
     touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none;
   }
-  /* Glow goes on the lit segments only, so unlit "ghost" segments stay dark. */
-  body.glow.mode-txt #txt,
-  body.glow #seg .lit { filter: drop-shadow(0 0 .2vmin color-mix(in srgb, var(--fore) 60%, transparent)); }
+  /* Text fonts glow with a filter. The 7-segment glow is drawn as soft outlines behind the lit
+     segments (see segHalo), because Safari / iPhone ignores CSS filters inside an SVG. */
+  body.glow.mode-txt #txt { filter: drop-shadow(0 0 .2vmin color-mix(in srgb, var(--fore) 60%, transparent)); }
+  body.touch.glow.mode-txt #txt { filter: drop-shadow(0 0 1px var(--fore)) drop-shadow(0 0 4px var(--fore)); }
+  #seg .halo { fill: var(--fore); stroke: var(--fore); stroke-linejoin: round; }
   body.bar-hidden #display { bottom: 0; }
 
   #seg { width: 100%; height: 100%; display: none; }
@@ -433,11 +435,17 @@ const MAP = {
 
 function renderSeg(text) {
   const lines = text.split("\n").map(segLine), LEAD = H + 45;
-  const pad = 4, shift = H * Math.tan(rad(SKEW));
+  const pad = state.glow && isTouch() ? 11 : 4, shift = H * Math.tan(rad(SKEW));
   const wide = Math.max(...lines.map(l => l.width)), tall = H + (lines.length - 1) * LEAD;
   segEl.setAttribute("viewBox", `${-pad} ${-pad} ${wide + shift + 2 * pad} ${tall + 2 * pad}`);
   segEl.innerHTML = lines.map((l, i) =>
-    `<g transform="translate(${shift + (wide - l.width) / 2},${i * LEAD}) skewX(${-SKEW})"><g class="ghost">${l.ghost}</g><g class="lit on">${l.out}</g></g>`).join("");
+    `<g transform="translate(${shift + (wide - l.width) / 2},${i * LEAD}) skewX(${-SKEW})"><g class="ghost">${l.ghost}</g>${state.glow ? segHalo(l.out) : ""}<g class="lit on">${l.out}</g></g>`).join("");
+}
+// Glow: the lit segments again, each copy wider and fainter. Wider on phones, where digits are small.
+function segHalo(lit) {
+  const k = isTouch() ? 1 : .4;
+  return [[22, .05], [17, .06], [12, .09], [8, .13], [4, .2]]
+    .map(([w, o]) => `<g class="halo" stroke-width="${w * k}" opacity="${o}">${lit}</g>`).join("");
 }
 function segLine(text) {
   let x = 0, out = "", ghost = "";
@@ -587,7 +595,7 @@ const actions = {
     state.ghostIdx = (state.ghostIdx + 1) % GHOST.length;
     applyGhost(); save(); toast("Unlit segments: " + GHOST[state.ghostIdx][0]);
   },
-  toggleGlow() { state.glow = !state.glow; body.classList.toggle("glow", state.glow); save(); lastBarSec = -1; toast("Glow " + (state.glow ? "on" : "off")); },
+  toggleGlow() { state.glow = !state.glow; body.classList.toggle("glow", state.glow); save(); lastBarSec = -1; lastText = ""; toast("Glow " + (state.glow ? "on" : "off")); },
   toggleBar()  { state.barPinned = !state.barPinned; save(); wake(); toast(state.barPinned ? "Info bar: always show" : "Info bar: auto-hide"); },
   locate() {
     if (!navigator.geolocation) return toast("Location not available in this browser");
