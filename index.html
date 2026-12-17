@@ -13,7 +13,7 @@
     Ctrl + Left click     cycle font
     Right click           cycle digit color     (turns auto theme off)
     Shift + Right click   cycle background color (turns auto theme off)
-    Ctrl + Right click    toggle milliseconds
+    Ctrl + Right click    toggle hundredths of a second
     Double-click          full screen
   Keyboard: press ? for the full list.
   Touch screens: the menu button (top left) shows / hides the info and setting buttons.
@@ -177,7 +177,7 @@
     <button type="button" data-act="toggleAuto" data-state="autoTheme">Auto day/night</button>
     <button type="button" data-act="toggleDate" data-state="showDate">Date</button>
     <button type="button" data-act="toggle12">12/24 hour</button>
-    <button type="button" data-act="toggleMs" data-state="showMs">Milliseconds</button>
+    <button type="button" data-act="toggleMs" data-state="showMs">Hundredths</button>
     <button type="button" data-act="toggleGlow" data-state="glow">Glow</button>
     <button type="button" data-act="cycleGhost">Unlit segments</button>
     <button type="button" data-act="locate">My location</button>
@@ -207,7 +207,7 @@
       <tr><td>Ctrl + Left click · T</td><td>Cycle font (built-in 7-segment + 6 system fonts)</td></tr>
       <tr><td>Right click · C</td><td>Cycle digit color (turns auto theme off)</td></tr>
       <tr><td>Shift + Right click · B</td><td>Cycle background color (turns auto theme off)</td></tr>
-      <tr><td>Ctrl + Right click · M</td><td>Toggle milliseconds</td></tr>
+      <tr><td>Ctrl + Right click · M</td><td>Toggle hundredths of a second</td></tr>
       <tr><td>2</td><td>12 / 24-hour clock</td></tr>
       <tr><td>A</td><td>Auto day/night theme (black on white by day, red on black by night)</td></tr>
       <tr><td>G</td><td>Soft LED glow on/off (off by default)</td></tr>
@@ -394,7 +394,7 @@ function buildFormatters() {
   // Date mode follows the culture default, like the VB app, until 12/24 has been chosen.
   if (state.showDate && !state.hourChosen) delete t.hour12;
   else if (!state.hour12) t.hourCycle = "h23", t.hour = "2-digit", delete t.hour12;
-  if (state.showMs) t.fractionalSecondDigits = 3;
+  if (state.showMs) t.fractionalSecondDigits = 2;
   fmtTime = new Intl.DateTimeFormat(undefined, t);
 }
 function clockText(now) {
@@ -540,7 +540,7 @@ function updateBar(now) {
   $("bSun").textContent = `Sunrise ${hms(sun.rise)}  ·  Sunset ${hms(sun.set)}`;
   $("bLen").textContent = `Daylight ${dur(dayLen)}`;
   $("bLoc").textContent = `Lat ${state.lat.toFixed(4)}  Lng ${state.lng.toFixed(4)}`;
-  $("bMode").textContent = `MS ${state.showMs ? "On" : "Off"}  ·  ${state.autoTheme ? "Auto theme" : "Manual colors"}`;
+  $("bMode").textContent = `Hundredths ${state.showMs ? "On" : "Off"}  ·  ${state.autoTheme ? "Auto theme" : "Manual colors"}`;
   for (const b of $("touchBar").children)           // light up the settings that are on
     if (b.dataset.state) b.setAttribute("aria-pressed", String(!!state[b.dataset.state]));
 
@@ -583,7 +583,7 @@ $("fullBtn").style.display = canFullscreen ? "" : "none";
 const actions = {
   cycleFore, cycleBack,
   toggleDate() { state.showDate = !state.showDate; refresh(); toast(state.showDate ? "Date + Time" : "Time only"); },
-  toggleMs()   { state.showMs = !state.showMs; refresh(); toast("Milliseconds " + (state.showMs ? "on" : "off")); },
+  toggleMs()   { state.showMs = !state.showMs; refresh(); toast("Hundredths " + (state.showMs ? "on" : "off")); },
   toggle12()   { state.hour12 = !fmtTime.resolvedOptions().hour12; state.hourChosen = true; refresh(); toast(state.hour12 ? "12-hour clock" : "24-hour clock"); },
   cycleFont()  { state.fontIdx = (state.fontIdx + 1) % FONTS.length; applyFont(); save(); toast("Font: " + FONTS[state.fontIdx].name); },
   toggleAuto() {
