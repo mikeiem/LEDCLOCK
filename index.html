@@ -160,8 +160,7 @@
   <span id="bDay"></span><span class="sep">|</span>
   <span id="bSun"></span><span class="sep">|</span>
   <span id="bLen"></span><span class="sep">|</span>
-  <span id="bLoc"></span><span class="sep">|</span>
-  <span id="bMode"></span>
+  <span id="bLoc"></span>
   <button id="helpBtn" title="Controls (?)">?</button>
   <div id="touchBar" role="group" aria-label="Settings">
     <button type="button" data-act="cycleFore">Color</button>
@@ -525,7 +524,6 @@ function updateBar(now) {
   $("bSun").textContent = `Sunrise ${hms(sun.rise)}  ·  Sunset ${hms(sun.set)}`;
   $("bLen").textContent = `Daylight ${dur(dayLen)}`;
   $("bLoc").textContent = `Lat ${state.lat.toFixed(4)}  Lng ${state.lng.toFixed(4)}`;
-  $("bMode").textContent = state.autoTheme ? "Auto theme" : "Manual colors";
   for (const b of $("touchBar").children)           // light up the settings that are on
     if (b.dataset.state) b.setAttribute("aria-pressed", String(!!state[b.dataset.state]));
 
